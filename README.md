@@ -21,13 +21,19 @@ assert cart.total - before == 20
 
 
 ## When to use it
-Reach for `changes` and `unchanged` when the test can't know the starting value: process-global state that earlier tests leave behind, such as a metrics registry, running threads, a module-level cache or a class-level counter. There, a delta is the only exact assertion you have.
+Assert the behavior the test is about.
 
-When the test owns the state, such as rows created inside its own transaction or an object it just built, assert the end value instead. `assert Order.objects.count() == 1` is stronger than `by=1`, because it pins the start too.
+When the act changes something, such as adding an item, bumping a counter or deleting a row, assert the change with `by=` or `unchanged`. It says what the act does, it doesn't depend on how much state setup created (no magic `== 4` because a fixture made 3), and it proves the act did it: `assert Order.objects.count() == 1` also passes when setup already made that order and the act did nothing, while `by=1` fails.
 
-Either way, prefer an exact `by=` to "it grew": `assert after > before` passes when five retries ran instead of one.
+When the act leaves something in a state, assert the end value. Use `to=` when it also matters that the act moved it there, since `to=` fails if the value started there:
+```python
+with changes(order, "status", to="paid"):
+    order.pay()
+```
 
-`changes` also rules out a baseline read after the act, an assertion that can never fail:
+When earlier tests leave behind state the test can't predict, such as a metrics registry, running threads, a module-level cache or a class-level counter, a delta is the only exact assertion you have.
+
+Either way, prefer an exact `by=` to "it grew": `assert after > before` passes when five retries ran instead of one. And because `changes` reads the start before the act, it rules out a baseline read after the act, an assertion that can never fail:
 ```python
 send_two_messages()
 before = sent("chat") - 2
@@ -47,7 +53,7 @@ with changes(lambda: sent("chat"), by=1):
     consumer.send("hi")
 ```
 
-To find candidates in an existing suite, search it for hand-rolled baselines and private metric reads, then convert only the ones reading state the test doesn't own:
+To find candidates in an existing suite, search it for hand-rolled baselines and private metric reads:
 ```
 rg '_before =|initial_\w+ =|\bbefore =|assertGreater|== \w+ \+ \d|_value\.(get\(\)|_value)' tests/
 ```
