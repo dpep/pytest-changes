@@ -352,8 +352,8 @@ def _signed(value: Any) -> str:
 
 
 def _whole(value: Any, text: str) -> str:
-    # a whole float usually counts something (a Prometheus counter), so 3.0 reads as 3;
-    # past 1e16 repr switches to 1e+20, which has no ".0" and stays as it is
+    # a whole float usually counts something, so 3.0 reads as 3;
+    # large floats repr in exponent form (1e+20), with no ".0" to drop
     if isinstance(value, float) and value.is_integer():
         return text.removesuffix(".0")
     return text

@@ -396,7 +396,7 @@ class TestMessages:
         )
 
     def test_whole_floats_read_as_ints(self):
-        # a Prometheus-style counter is a float even when it counts
+        # metrics and computed totals are often floats even when they count
         requests = Counter(1.0)
         with pytest.raises(ChangeAssertionError) as e, changes(requests, "value", by=2):
             requests.value += 3
