@@ -405,19 +405,26 @@ class TestMessages:
     @pytest.mark.parametrize(
         ("before", "after", "shown"),
         [
-            (1.5, 4.0, "1.5 → 4"),
+            (1.0, 4.0, "1 → 4"),
+            (1.5, 4.0, "1.5 → 4.0"),
             (-0.0, 1.0, "-0 → 1"),
             (1e20, 2e20, "1e+20 → 2e+20"),
-            (0.0, float("inf"), "0 → inf"),
+            (0.0, float("inf"), "0.0 → inf"),
             (Decimal("1.0"), Decimal("4.0"), "Decimal('1.0') → Decimal('4.0')"),
         ],
         ids=repr,
     )
-    def test_only_whole_floats_drop_the_point(self, before, after, shown):
+    def test_floats_drop_the_point_only_when_all_are_whole(self, before, after, shown):
         gauge = Counter(before)
         with pytest.raises(ChangeAssertionError) as e, unchanged(gauge, "value"):
             gauge.value = after
         assert message(e) == f"gauge.value: expected no change, got {shown}"
+
+    def test_a_fractional_expectation_keeps_every_point(self):
+        gauge = Counter(1.0)
+        with pytest.raises(ChangeAssertionError) as e, changes(gauge, "value", by=1.5):
+            gauge.value = 4.0
+        assert message(e) == "gauge.value: expected Δ +1.5, got Δ +3.0 (1.0 → 4.0)"
 
     def test_whole_floats_in_to_messages(self):
         gauge = Counter(1.0)
@@ -441,7 +448,7 @@ class TestMessages:
         gauge = Counter(0.0)
         with pytest.raises(ChangeAssertionError) as e, changes(gauge, "value", by=StrictInt(1)):
             gauge.value = 1.0
-        assert message(e) == "gauge.value: expected Δ 1, got Δ 1.0 (0.0 → 1.0)"
+        assert message(e) == "gauge.value: expected Δ +1, got Δ +1.0 (0.0 → 1.0)"
 
     def test_string_expectations_keep_their_quotes(self, counter):
         with pytest.raises(ChangeAssertionError) as e, changes(counter, "value", by="1"):
