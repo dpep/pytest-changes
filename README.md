@@ -21,11 +21,9 @@ assert cart.total - before == 20
 
 
 ## When to use it
-Assert the behavior the test is about.
+`changes` asserts the difference an act makes, not the value it leaves behind. Use it when the change is the point, such as adding an item, bumping a counter or deleting a row. A delta says what the act does, doesn't depend on how much state setup created (no magic `== 4` because a fixture made 3), and proves the act did it: `assert Order.objects.count() == 1` also passes when setup already made that order and the act did nothing, while `by=1` fails.
 
-When the act changes something, such as adding an item, bumping a counter or deleting a row, assert the change with `by=` or `unchanged`. It says what the act does, it doesn't depend on how much state setup created (no magic `== 4` because a fixture made 3), and it proves the act did it: `assert Order.objects.count() == 1` also passes when setup already made that order and the act did nothing, while `by=1` fails.
-
-When the act leaves something in a state, assert the end value. Use `to=` when it also matters that the act moved it there, since `to=` fails if the value started there:
+When the point is the state the act leaves, assert the end value. Use `to=` when it also matters that the act moved it there, since `to=` fails if the value started there:
 ```python
 with changes(order, "status", to="paid"):
     order.pay()
