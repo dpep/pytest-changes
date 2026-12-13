@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import itertools
 import numbers
 import types
 import warnings
@@ -241,6 +242,7 @@ class ChangeContext:
             if not changed:
                 return None
             r, explanation = _plugin.compare(after, before)
+            r = _readable(r, _drops_point(r, before, after))
             return _explained(f"expected no change, got {self._transition(r)}", explanation)
 
         if self._by is not MISSING:
@@ -257,12 +259,14 @@ class ChangeContext:
             if reached and changed:
                 return None
             if reached:
-                short = _plugin.short_repr
-                return f"expected to change to {short(self._to)}, but it was already {short(after)}"
+                return (
+                    f"expected to change to {_short(self._to)}, but it was already {_short(after)}"
+                )
             r, explanation = _plugin.compare(after, self._to)
+            r = _readable(r, _drops_point(r, self._to, before, after))
             return _explained(f"expected → {r(self._to)}, {self._actual(changed, r)}", explanation)
 
-        return None if changed else f"expected to change, stayed {_plugin.short_repr(before)}"
+        return None if changed else f"expected to change, stayed {_short(before)}"
 
     def _check_delta(self) -> str | None:
         __tracebackhide__ = True
@@ -276,20 +280,22 @@ class ChangeContext:
             )
         if delta in by if isinstance(by, range) else equal(by, delta):
             return None
+        drop = _drops_point(_plugin.short_repr, by, delta, self.before, self.after)
         if isinstance(by, range) and by.step == 1:
             expected = f"Δ in {by.start}..{by.stop - 1}"
         elif isinstance(by, range):
             expected = f"Δ in {by!r}"
         else:
-            expected = f"Δ {_signed(by)}"
-        got = _signed(delta)
-        if not isinstance(by, range) and got == _signed(by):
+            expected = f"Δ {_signed(by, drop)}"
+        got = _signed(delta, drop)
+        r = _readable(_plugin.short_repr, drop)
+        if not isinstance(by, range) and got == _signed(by, drop):
             # equal-looking but unequal (Decimal('0.1') vs 0.1): the reprs show why
-            expected, got = f"Δ {by!r}", repr(delta)
+            expected, got, r = f"Δ {by!r}", repr(delta), _plugin.short_repr
         if counts:
             before, after = len(self.before), len(self.after)
         else:
-            before, after = _plugin.short_repr(self.before), _plugin.short_repr(self.after)
+            before, after = r(self.before), r(self.after)
         if not equal(self.before, self.after):
             transition = f"len {before} → {after}" if counts else f"{before} → {after}"
             return f"expected {expected}, got Δ {got} ({transition})"
@@ -336,14 +342,42 @@ def _resolve_getter(getter: Any, attr: str | None) -> Callable[[], Any]:
     return getter
 
 
-def _signed(value: Any) -> str:
+def _signed(value: Any, drop_point: bool) -> str:
     # numbers read as amounts (+5); anything else as its repr, like the values beside it
     if isinstance(value, numbers.Number) and not isinstance(value, bool):
         try:
-            return format(value, "+")
+            text = format(value, "+")
+            return _whole(value, text) if drop_point else text
         except (TypeError, ValueError):
             pass
     return repr(value)
+
+
+def _whole(value: Any, text: str) -> str:
+    # a whole float usually counts something, so 3.0 reads as 3;
+    # large floats repr in exponent form (1e+20), with no ".0" to drop
+    if isinstance(value, float) and value.is_integer():
+        return text.removesuffix(".0")
+    return text
+
+
+def _short(value: Any) -> str:
+    return _whole(value, _plugin.short_repr(value))
+
+
+def _drops_point(r: Callable[[Any], str], *values: Any) -> bool:
+    """Whether whole floats in a message showing `values` read as ints: only if every float
+    is whole, and no two unequal values would then look alike."""
+    if any(isinstance(v, float) and not v.is_integer() for v in values):
+        return False
+    return not any(
+        _whole(a, r(a)) == _whole(b, r(b)) and r(a) != r(b) and not equal(a, b)
+        for a, b in itertools.combinations(values, 2)
+    )
+
+
+def _readable(r: Callable[[Any], str], drop_point: bool) -> Callable[[Any], str]:
+    return (lambda value: _whole(value, r(value))) if drop_point else r
 
 
 def _explained(headline: str, explanation: list[str]) -> str:

@@ -102,6 +102,14 @@ active context is refused, and an earlier unchecked block is still reported.
 **Deferred because** it lies about the import path. Revisit if pytest's short-summary
 truncation makes `pytest_changes.ChangeAssertionError` a real problem.
 
+## Whole floats drop `.0` rather than becoming `int`
+
+**Considered:** printing a whole float as `int(value)`.
+
+**Rejected because** `int` prints every digit of a huge float, and past 2**53 most of them
+are noise: `int(1e23)` is `99999999999999991611392`. Dropping `.0` from the repr keeps
+`1e+20` as Python writes it and `-0.0` as `-0`, so the rule stays one sentence.
+
 ---
 
 ## Deferred gaps

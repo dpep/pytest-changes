@@ -2,6 +2,7 @@
 
 ## Unreleased
 - A `by=` failure whose delta reads the same as the expectation but isn't equal, such as `Decimal('0.1')` against `by=0.1`, shows both as reprs: `expected Δ 0.1, got Δ Decimal('0.1')`. Pass `by=Decimal('0.1')` to compare Decimals exactly.
+- Whole floats print without their `.0` when every float in the message is whole, so a float counter reads like the int it is compared with: `expected Δ +2, got Δ +3 (1 → 4)` rather than `got Δ +3.0 (1.0 → 4.0)`. A message with a fractional float, such as `1.5 → 4.0`, keeps every `.0`, as does one where dropping it would make two unequal values read alike, as when a matcher that accepts only ints gets `1.0`. Other values print as before.
 
 ## 0.1.0 (2026-11-27)
 - `changes` and `unchanged` context managers. Pass a getter, or an object and attribute name; both are positional-only. Constrain a change with `to` or `by`, which can't be combined.

@@ -329,6 +329,15 @@ class Unsized(Sized):
         raise TypeError("len() of unsized object")
 
 
+class StrictInt(int):
+    """Equal only to ints, as a type-checking matcher is."""
+
+    def __eq__(self, other):
+        return type(other) is int and int(self) == other
+
+    __hash__ = int.__hash__
+
+
 class TestMessages:
     def test_lookalike_deltas_show_their_types(self):
         # Decimal("0.1") != 0.1: the float is really 0.1000000000000000055...
@@ -385,6 +394,61 @@ class TestMessages:
         assert message(e) == (
             "price.value: expected Δ +0.50, got Δ +0.25 (Decimal('1.00') → Decimal('1.25'))"
         )
+
+    def test_whole_floats_read_as_ints(self):
+        # metrics and computed totals are often floats even when they count
+        requests = Counter(1.0)
+        with pytest.raises(ChangeAssertionError) as e, changes(requests, "value", by=2):
+            requests.value += 3
+        assert message(e) == "requests.value: expected Δ +2, got Δ +3 (1 → 4)"
+
+    @pytest.mark.parametrize(
+        ("before", "after", "shown"),
+        [
+            (1.0, 4.0, "1 → 4"),
+            (1.5, 4.0, "1.5 → 4.0"),
+            (-0.0, 1.0, "-0 → 1"),
+            (1e20, 2e20, "1e+20 → 2e+20"),
+            (0.0, float("inf"), "0.0 → inf"),
+            (Decimal("1.0"), Decimal("4.0"), "Decimal('1.0') → Decimal('4.0')"),
+        ],
+        ids=repr,
+    )
+    def test_floats_drop_the_point_only_when_all_are_whole(self, before, after, shown):
+        gauge = Counter(before)
+        with pytest.raises(ChangeAssertionError) as e, unchanged(gauge, "value"):
+            gauge.value = after
+        assert message(e) == f"gauge.value: expected no change, got {shown}"
+
+    def test_a_fractional_expectation_keeps_every_point(self):
+        gauge = Counter(1.0)
+        with pytest.raises(ChangeAssertionError) as e, changes(gauge, "value", by=1.5):
+            gauge.value = 4.0
+        assert message(e) == "gauge.value: expected Δ +1.5, got Δ +3.0 (1.0 → 4.0)"
+
+    def test_whole_floats_in_to_messages(self):
+        gauge = Counter(1.0)
+        with pytest.raises(ChangeAssertionError) as e, changes(gauge, "value", to=5):
+            gauge.value = 4.0
+        assert message(e) == "gauge.value: expected → 5, got 1 → 4"
+
+    def test_whole_floats_that_stayed(self):
+        gauge = Counter(4.0)
+        with pytest.raises(ChangeAssertionError) as e, changes(gauge, "value", to=4):
+            pass
+        assert message(e) == "gauge.value: expected to change to 4, but it was already 4"
+
+    def test_whole_floats_keep_the_point_to_tell_values_apart(self):
+        gauge = Counter(0.0)
+        with pytest.raises(ChangeAssertionError) as e, changes(gauge, "value", to=StrictInt(1)):
+            gauge.value = 1.0
+        assert message(e) == "gauge.value: expected → 1, got 0.0 → 1.0"
+
+    def test_whole_float_deltas_keep_the_point_to_tell_values_apart(self):
+        gauge = Counter(0.0)
+        with pytest.raises(ChangeAssertionError) as e, changes(gauge, "value", by=StrictInt(1)):
+            gauge.value = 1.0
+        assert message(e) == "gauge.value: expected Δ +1, got Δ +1.0 (0.0 → 1.0)"
 
     def test_string_expectations_keep_their_quotes(self, counter):
         with pytest.raises(ChangeAssertionError) as e, changes(counter, "value", by="1"):
