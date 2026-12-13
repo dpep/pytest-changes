@@ -21,7 +21,9 @@ assert cart.total - before == 20
 
 
 ## When to use it
-`changes` asserts the difference an act makes, not the value it leaves behind. Use it when the change is the point, such as adding an item, bumping a counter or deleting a row. A delta says what the act does, doesn't depend on how much state setup created (no magic `== 4` because a fixture made 3), and proves the act did it: `assert Order.objects.count() == 1` also passes when setup already made that order and the act did nothing, while `by=1` fails.
+`changes` asserts the difference an act makes, not the value it leaves behind. Use it when the change is the point, such as adding an item, bumping a counter or deleting a row.
+
+A delta says what the act does, whatever state setup created: no magic `== 4` because a fixture made 3. It also proves the act did it. `assert Order.objects.count() == 1` passes when setup already made that order and the act did nothing; `by=1` fails.
 
 When the point is the state the act leaves, assert the end value. Use `to=` when it also matters that the act moved it there, since `to=` fails if the value started there:
 ```python
@@ -29,16 +31,7 @@ with changes(order, "status", to="paid"):
     order.pay()
 ```
 
-When earlier tests leave behind state the test can't predict, such as a metrics registry, running threads, a module-level cache or a class-level counter, a delta is the only exact assertion you have.
-
-Either way, prefer an exact `by=` to "it grew": `assert after > before` passes when five retries ran instead of one. And because `changes` reads the start before the act, it rules out a baseline read after the act, an assertion that can never fail:
-```python
-send_two_messages()
-before = sent("chat") - 2
-assert sent("chat") == before + 2
-```
-
-Metrics are the most common fit. Read a Prometheus counter through the public `REGISTRY.get_sample_value`, which returns `None` for a labelled series that hasn't been created yet, so default it to `0.0` or the delta raises `TypeError`:
+When earlier tests leave behind state the test can't predict, such as a metrics registry, running threads, a module-level cache or a class-level counter, a delta is the only exact assertion you have. For a Prometheus counter, read it through the public `REGISTRY.get_sample_value`. It returns `None` for a labelled series that hasn't been created yet, so default it to `0.0` or the delta raises `TypeError`:
 ```python
 from prometheus_client import REGISTRY
 
@@ -49,6 +42,15 @@ def sent(consumer: str) -> float:
 
 with changes(lambda: sent("chat"), by=1):
     consumer.send("hi")
+```
+
+When you assert a delta, prefer an exact `by=` to "it grew": `assert after > before` passes when five retries ran instead of one.
+
+`changes` reads the baseline on entry, before the act runs. That rules out a baseline read after the act, which is computed from the very value it's checked against, so it passes whatever the act did:
+```python
+send_two_messages()
+before = sent("chat") - 2
+assert sent("chat") == before + 2
 ```
 
 To find candidates in an existing suite, search it for hand-rolled baselines and private metric reads:
