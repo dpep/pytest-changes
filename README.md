@@ -20,6 +20,24 @@ assert cart.total - before == 20
 ```
 
 
+## When to use it
+Use `changes` when the change is the point: adding an item, bumping a counter, deleting a row. A delta doesn't depend on what setup created, and it proves the act did it: `assert Order.objects.count() == 1` passes even when setup already made that order, while `by=1` fails. When only the end state matters, assert it directly, or use `to=` to also require that the act moved it there.
+
+A delta is also the only exact assertion over state that earlier tests leave behind, such as a metrics registry or a module-level cache:
+```python
+from prometheus_client import REGISTRY
+
+
+def sent() -> float:
+    # None until the labelled series exists
+    return REGISTRY.get_sample_value("messages_sent_total", {"consumer": "chat"}) or 0.0
+
+
+with changes(sent, by=1):
+    consumer.send("hi")
+```
+
+
 ## Install
 ```
 pip install pytest-changes
@@ -111,7 +129,7 @@ E         ✗ audit.count  expected no change, got 4 → 5
 
 
 ## Failure messages
-Failures name the expression as you wrote it. Pass `label=` to name it yourself:
+Failures name the expression from your test, as Python prints it back (`"chat"` reads `'chat'`). Pass `label=` to name it yourself:
 ```python
 changes(lambda: cart.total, by=20, label="cart total")
 ```
