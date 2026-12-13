@@ -20,6 +20,39 @@ assert cart.total - before == 20
 ```
 
 
+## When to use it
+Reach for `changes` and `unchanged` when the test can't know the starting value: process-global state that earlier tests leave behind, such as a metrics registry, running threads, a module-level cache or a class-level counter. There, a delta is the only exact assertion you have.
+
+When the test owns the state, such as rows created inside its own transaction or an object it just built, assert the end value instead. `assert Order.objects.count() == 1` is stronger than `by=1`, because it pins the start too.
+
+Either way, prefer an exact `by=` to "it grew": `assert after > before` passes when five retries ran instead of one.
+
+`changes` also rules out a baseline read after the act, an assertion that can never fail:
+```python
+send_two_messages()
+before = sent("chat") - 2
+assert sent("chat") == before + 2
+```
+
+Metrics are the most common fit. Read a Prometheus counter through the public `REGISTRY.get_sample_value`, which returns `None` for a labelled series that hasn't been created yet, so default it to `0.0` or the delta raises `TypeError`:
+```python
+from prometheus_client import REGISTRY
+
+
+def sent(consumer: str) -> float:
+    return REGISTRY.get_sample_value("messages_sent_total", {"consumer": consumer}) or 0.0
+
+
+with changes(lambda: sent("chat"), by=1):
+    consumer.send("hi")
+```
+
+To find candidates in an existing suite, search it for hand-rolled baselines and private metric reads, then convert only the ones reading state the test doesn't own:
+```
+rg '_before =|initial_\w+ =|\bbefore =|assertGreater|== \w+ \+ \d|_value\.(get\(\)|_value)' tests/
+```
+
+
 ## Install
 ```
 pip install pytest-changes
@@ -111,7 +144,7 @@ E         ✗ audit.count  expected no change, got 4 → 5
 
 
 ## Failure messages
-Failures name the expression as you wrote it. Pass `label=` to name it yourself:
+Failures name the expression from your test, as Python prints it back (`"chat"` reads `'chat'`). Pass `label=` to name it yourself:
 ```python
 changes(lambda: cart.total, by=20, label="cart total")
 ```
